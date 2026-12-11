@@ -28,6 +28,7 @@ const navItems: NavItem[] = [
   { to: '/exams', label: 'İmtahanlar', icon: 'exam' },
   { to: '/stars', label: 'Ulduzlar', icon: 'star' },
   { to: '/students', label: 'Şagirdlər', icon: 'student' },
+  { to: '/payments', label: 'Ödənişlər', icon: 'payment' },
   { to: '/accepted-students', label: 'Uğurlu Tələbələr', icon: 'graduation' },
   { to: '/popups', label: 'Popuplar', icon: 'popup' },
   { to: '/notifications', label: 'Bildirişlər', icon: 'bell' },

@@ -14,6 +14,9 @@
     @vite('resources/css/app.css')
     <link href="{{ asset('css/site.css') }}?v={{ filemtime(public_path('css/site.css')) }}" rel="stylesheet">
     <link href="{{ asset('css/notifications.css') }}?v={{ filemtime(public_path('css/notifications.css')) }}" rel="stylesheet">
+    @auth
+    <link href="{{ asset('css/payment.css') }}?v={{ filemtime(public_path('css/payment.css')) }}" rel="stylesheet">
+    @endauth
 
     <script>
         (function() {
@@ -263,6 +266,7 @@
 
     @auth
         @include('partials.notification-push')
+        @include('partials.payment-modal')
     @endauth
 
     @stack('scripts')

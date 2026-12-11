@@ -16,5 +16,6 @@
     "AcceptedStudent": true,
     "Popup": true,
     "Music": true,
-    "Notification": true
+    "Notification": true,
+    "Payment": true
 }

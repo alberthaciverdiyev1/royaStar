@@ -21,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands([
+        __DIR__.'/../app/Modules/Payment/Console/Commands',
+    ])
     ->withEvents(discover: [
         __DIR__.'/../app/Modules/User/Events',
         __DIR__.'/../app/Modules/User/Listeners',
@@ -39,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
             'non-admin' => \App\Http\Middleware\NonAdminMiddleware::class,
             'track-last-page' => \App\Http\Middleware\TrackLastPage::class,
+            'payment.access' => \App\Http\Middleware\EnsurePaymentAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

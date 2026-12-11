@@ -119,6 +119,30 @@ class NotificationService
             return null;
         }
 
+        return $this->notifyUsers($userIds, $type, $title, $body, $url, $data);
+    }
+
+    /**
+     * Persist one notification for an explicit set of users and push it to
+     * their browsers. Used by the payment reminder scheduler, which already
+     * resolved the recipients itself.
+     *
+     * @param  array<int, int>  $userIds
+     */
+    public function notifyUsers(
+        array $userIds,
+        string $type,
+        string $title,
+        ?string $body,
+        ?string $url = null,
+        array $data = [],
+    ): ?Notification {
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+
+        if (empty($userIds)) {
+            return null;
+        }
+
         $notification = Notification::create([
             'type' => $type,
             'title' => $title,

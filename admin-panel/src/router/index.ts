@@ -34,6 +34,7 @@ const routes = [
       { path: 'exams/:id', name: 'ExamDetail', component: () => import('../pages/exams/ExamDetail.vue') },
       { path: 'stars', name: 'Stars', component: () => import('../pages/stars/StarList.vue') },
       { path: 'students', name: 'Students', component: () => import('../pages/students/StudentList.vue') },
+      { path: 'payments', name: 'Payments', component: () => import('../pages/payments/PaymentList.vue') },
       { path: 'accepted-students', name: 'AcceptedStudents', component: () => import('../pages/accepted-students/AcceptedStudentList.vue') },
       { path: 'popups', name: 'Popups', component: () => import('../pages/popups/PopupList.vue') },
       { path: 'notifications', name: 'Notifications', component: () => import('../pages/notifications/NotificationList.vue') },

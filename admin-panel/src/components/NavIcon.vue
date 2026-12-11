@@ -98,4 +98,9 @@ defineProps<{
   <svg v-else-if="icon === 'text'" class="h-5 w-5" :class="active ? 'text-indigo-600' : 'text-gray-400 group-hover:text-gray-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 10h16M4 14h10M4 18h7" />
   </svg>
+
+  <!-- Payments -->
+  <svg v-else-if="icon === 'payment'" class="h-5 w-5" :class="active ? 'text-indigo-600' : 'text-gray-400 group-hover:text-gray-600'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 10h18M7 15h4m-8 4h18a1 1 0 001-1V6a1 1 0 00-1-1H3a1 1 0 00-1 1v12a1 1 0 001 1z" />
+  </svg>
 </template>

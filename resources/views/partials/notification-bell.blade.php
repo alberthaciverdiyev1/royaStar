@@ -32,6 +32,7 @@
                         'lesson_video' => 'play_circle',
                         'quiz' => 'quiz',
                         'exam' => 'school',
+                        'payment_reminder' => 'payments',
                         default => 'notifications',
                     };
                 @endphp

@@ -44,4 +44,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserStar::class);
     }
+
+    public function paymentSetting()
+    {
+        return $this->hasOne(\App\Modules\Payment\Models\PaymentSetting::class);
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(\App\Modules\Payment\Models\Payment::class);
+    }
 }

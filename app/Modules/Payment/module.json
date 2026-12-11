@@ -1,0 +1,10 @@
+{
+    "name": "Payment",
+    "alias": "payment",
+    "description": "Kullanıcı ödeme ayarları, ödeme dönemleri, tahsilatlar ve otomatik ödeme hatırlatmaları",
+    "priority": 0,
+    "providers": [],
+    "aliases": [],
+    "files": [],
+    "requires": []
+}

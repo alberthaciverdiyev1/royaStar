@@ -32,5 +32,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Supplies the header bell's unread count and latest notifications.
         View::composer('layouts.app', NotificationBellComposer::class);
+
+        // Supplies the payment warning / blocking modal state.
+        View::composer('layouts.app', \App\Modules\Payment\ViewComposers\PaymentStatusComposer::class);
     }
 }
