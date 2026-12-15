@@ -147,10 +147,10 @@
 
             @php
                 $currentPath = request()->path();
-                $desktopActive = 'text-[rgb(var(--secondary))] font-black border-b-2 border-[rgb(var(--secondary))] pb-1 flex items-center gap-2 transition-all text-xs uppercase tracking-widest';
-                $desktopInactive = 'text-[rgb(var(--on-surface))] opacity-40 font-bold hover:opacity-100 flex items-center gap-2 transition-all text-xs uppercase tracking-widest';
+                $desktopActive = 'site-nav-item is-active';
+                $desktopInactive = 'site-nav-item';
             @endphp
-            <nav class="hidden lg:flex items-center gap-10 absolute left-1/2 -translate-x-1/2">
+            <nav class="site-nav hidden lg:flex items-center gap-2 absolute left-1/2 -translate-x-1/2">
                 <a href="{{ route('home') }}" class="no-underline">
                     <div class="{{ $currentPath === '/' ? $desktopActive : $desktopInactive }}">
                         <span class="material-symbols-outlined !text-lg">home</span>
@@ -201,7 +201,7 @@
                     <span class="hidden md:inline text-3xs md:text-2xs font-black uppercase tracking-widest text-[rgb(var(--primary))] opacity-70 group-hover:opacity-100 transition-opacity">{{ auth()->user()->name }}</span>
                 </a>
                 @else
-                <a href="{{ route('login') }}" class="text-[rgb(var(--on-surface))] opacity-50 hover:opacity-100 font-bold text-xs uppercase tracking-widest no-underline px-3 py-2 transition-all">
+                <a href="{{ route('login') }}" class="site-header-login font-bold text-xs uppercase tracking-widest no-underline px-3 py-2 transition-all">
                     {{ text('nav.login') }}
                 </a>
                 <a href="{{ route('signup') }}" class="bg-[rgb(var(--secondary))] text-white px-5 py-2 rounded-full font-bold text-xs shadow-lg shadow-[rgb(var(--secondary))/0.1] active:scale-95 transition-all uppercase tracking-widest no-underline inline-block">
@@ -219,8 +219,8 @@
 
     @if (!($hideNavbar ?? false))
     @php
-        $mobileActive = 'bg-[rgb(var(--secondary))] text-white rounded-full px-3 py-1.5 flex flex-col items-center transition-all duration-300 shadow-md scale-95';
-        $mobileInactive = 'text-[rgb(var(--on-surface))] opacity-50 flex flex-col items-center px-3 py-1.5 transition-all duration-300';
+        $mobileActive = 'mobile-nav-item is-active';
+        $mobileInactive = 'mobile-nav-item';
     @endphp
     <nav class="mobile-nav lg:hidden fixed bottom-0 left-0 w-full z-50 bg-[rgb(var(--surface-container-lowest))/0.95] backdrop-blur-xl rounded-t-2xl shadow-[0_-4px_20px_rgba(0,0,0,0.05)] px-2 pb-5 pt-2 flex justify-around items-center border-t border-[rgb(var(--surface-container-high))]">
         <a href="{{ route('home') }}" class="no-underline">
