@@ -9,6 +9,7 @@ use App\Modules\Payment\Models\PaymentSetting;
 use App\Modules\User\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 
 class PaymentService
@@ -29,6 +30,7 @@ class PaymentService
             $isNew = ! $setting->exists;
 
             $periodDays = max(1, (int) $data['period_days']);
+            $periodUnit = ($data['period_unit'] ?? 'days') === 'months' ? 'months' : 'days';
             $amount = $this->money(max(0, (float) $data['amount']));
             $first = $data['first_payment_date'] ?? null;
             $next = $data['next_payment_date'] ?? $first;
@@ -42,10 +44,24 @@ class PaymentService
             }
 
             $oldNext = $setting->next_payment_date?->toDateString();
+            $oldPeriodDays = $setting->exists ? (int) $setting->period_days : null;
+            $oldPeriodUnit = $setting->exists ? ($setting->period_unit ?: 'days') : null;
+            $scheduleChanged = $setting->exists && (
+                $oldNext !== $next
+                || $oldPeriodDays !== $periodDays
+                || $oldPeriodUnit !== $periodUnit
+            );
+            $anchorDay = $periodUnit === 'months' && $next
+                ? (($scheduleChanged || ! $setting->period_anchor_day)
+                    ? (int) CarbonImmutable::parse($next)->day
+                    : (int) $setting->period_anchor_day)
+                : null;
 
             $setting->fill([
                 'is_active' => (bool) $data['is_active'],
                 'period_days' => $periodDays,
+                'period_unit' => $periodUnit,
+                'period_anchor_day' => $anchorDay,
                 'amount' => $amount,
                 'first_payment_date' => $first,
                 'next_payment_date' => $next,
@@ -57,19 +73,21 @@ class PaymentService
 
             $setting->save();
 
-            // Keep unpaid debts at the current amount, but never delete overdue
-            // periods: they are the user's actual outstanding debt.
-            PaymentPeriod::query()
-                ->where('payment_setting_id', $setting->id)
-                ->where('status', PaymentPeriod::STATUS_PENDING)
-                ->update(['amount' => $amount]);
-
-            if ($oldNext && $next && $next < $oldNext) {
+            if ($scheduleChanged) {
+                // The admin-edited next date and interval define the active
+                // schedule. Rebuild all unpaid rows from that schedule so old
+                // due dates cannot be mixed with the new cadence. Paid rows
+                // remain as historical records.
                 PaymentPeriod::query()
                     ->where('payment_setting_id', $setting->id)
                     ->where('status', PaymentPeriod::STATUS_PENDING)
-                    ->whereDate('due_date', '>', $next)
                     ->delete();
+            } else {
+                // Amount-only edits update the outstanding periods in place.
+                PaymentPeriod::query()
+                    ->where('payment_setting_id', $setting->id)
+                    ->where('status', PaymentPeriod::STATUS_PENDING)
+                    ->update(['amount' => $amount]);
             }
 
             $this->syncPeriods($setting);
@@ -88,16 +106,16 @@ class PaymentService
             return;
         }
 
-        $periodDays = max(1, (int) $setting->period_days);
-        $cursor = CarbonImmutable::parse($setting->next_payment_date)->startOfDay();
+        $cursor = CarbonImmutable::parse($setting->next_payment_date->toDateString(), PaymentStatusService::TIMEZONE)->startOfDay();
         $today = $this->status->today();
 
         $this->ensurePeriod($setting, $cursor);
 
         if ($cursor->lessThanOrEqualTo($today)) {
-            // Guard against absurd configurations (e.g. daily billing backdated years).
-            for ($i = 0; $i < 366; $i++) {
-                $cursor = $cursor->addDays($periodDays);
+            // Materialise every elapsed billing date so debt and payments do
+            // not silently stop accounting after one year of missed periods.
+            while (true) {
+                $cursor = $this->nextDueDate($cursor, $setting);
 
                 if ($cursor->greaterThan($today)) {
                     break;
@@ -110,17 +128,37 @@ class PaymentService
 
     private function ensurePeriod(PaymentSetting $setting, CarbonImmutable $due): PaymentPeriod
     {
-        return PaymentPeriod::query()->firstOrCreate(
-            [
+        $existing = PaymentPeriod::query()
+            ->where('payment_setting_id', $setting->id)
+            ->whereDate('due_date', $due->toDateString())
+            ->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        try {
+            return PaymentPeriod::query()->create([
                 'payment_setting_id' => $setting->id,
                 'due_date' => $due->toDateString(),
-            ],
-            [
                 'user_id' => $setting->user_id,
                 'amount' => $setting->amount,
                 'status' => PaymentPeriod::STATUS_PENDING,
-            ]
-        );
+            ]);
+        } catch (QueryException $exception) {
+            // Another worker may have inserted this schedule date after our
+            // lookup; treat the unique index as the final idempotency guard.
+            $existing = PaymentPeriod::query()
+                ->where('payment_setting_id', $setting->id)
+                ->whereDate('due_date', $due->toDateString())
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+
+            throw $exception;
+        }
     }
 
     /**
@@ -154,8 +192,6 @@ class PaymentService
             $this->syncPeriods($setting);
 
             $today = $this->status->today();
-            $periodDays = max(1, (int) $setting->period_days);
-
             $pending = PaymentPeriod::query()
                 ->where('payment_setting_id', $setting->id)
                 ->where('status', PaymentPeriod::STATUS_PENDING)
@@ -164,7 +200,7 @@ class PaymentService
                 ->get();
 
             $dueCents = $pending
-                ->filter(fn (PaymentPeriod $period) => CarbonImmutable::parse($period->due_date)->lessThanOrEqualTo($today))
+                ->filter(fn (PaymentPeriod $period) => CarbonImmutable::parse($period->due_date->toDateString(), PaymentStatusService::TIMEZONE)->lessThanOrEqualTo($today))
                 ->sum(fn (PaymentPeriod $period) => $this->cents($period->amount));
 
             $expectedCents = $dueCents > 0
@@ -183,6 +219,12 @@ class PaymentService
 
                 $remaining -= $periodCents;
                 $covered->push($period);
+            }
+
+            if ($remaining !== 0) {
+                throw ValidationException::withMessages([
+                    'amount' => 'Tahsil edilən məbləğ ödəniş dövrlərinin cəminə bərabər olmalıdır. Artıq məbləği ayrıca qeyd edin.',
+                ]);
             }
 
             if ($covered->isEmpty()) {
@@ -219,8 +261,8 @@ class PaymentService
             $firstUnpaid = $pending->first(fn (PaymentPeriod $period) => ! in_array($period->id, $coveredIds, true));
 
             $next = $firstUnpaid
-                ? CarbonImmutable::parse($firstUnpaid->due_date)
-                : CarbonImmutable::parse($covered->last()->due_date)->addDays($periodDays);
+                ? CarbonImmutable::parse($firstUnpaid->due_date->toDateString(), PaymentStatusService::TIMEZONE)
+                : $this->nextDueDate(CarbonImmutable::parse($covered->last()->due_date->toDateString(), PaymentStatusService::TIMEZONE), $setting);
 
             $setting->update([
                 'last_payment_date' => $paidAt,
@@ -286,9 +328,8 @@ class PaymentService
                     ->min('due_date');
 
                 if (! $earliest) {
-                    $earliest = CarbonImmutable::parse($payment->paid_at)
-                        ->addDays(max(1, (int) $setting->period_days))
-                        ->toDateString();
+                    $fallbackDate = CarbonImmutable::parse($payment->paid_at->toDateString(), PaymentStatusService::TIMEZONE);
+                    $earliest = $this->nextDueDate($fallbackDate, $setting)->toDateString();
                 }
 
                 $setting->update(['next_payment_date' => $earliest]);
@@ -366,6 +407,7 @@ class PaymentService
             'user_id' => $setting->user_id,
             'is_active' => (bool) $setting->is_active,
             'period_days' => (int) $setting->period_days,
+            'period_unit' => $setting->period_unit ?: 'days',
             'amount' => $this->money($setting->amount),
             'first_payment_date' => $setting->first_payment_date?->toDateString(),
             'next_payment_date' => $setting->next_payment_date?->toDateString(),
@@ -379,7 +421,7 @@ class PaymentService
     public function periodPayload(PaymentPeriod $period): array
     {
         $today = $this->status->today();
-        $due = CarbonImmutable::parse($period->due_date)->startOfDay();
+        $due = CarbonImmutable::parse($period->due_date->toDateString(), PaymentStatusService::TIMEZONE)->startOfDay();
 
         return [
             'id' => $period->id,
@@ -430,5 +472,22 @@ class PaymentService
     public function moneyFromCents(int $cents): string
     {
         return number_format($cents / 100, 2, '.', '');
+    }
+
+    private function nextDueDate(CarbonImmutable $date, PaymentSetting $setting): CarbonImmutable
+    {
+        $count = max(1, (int) $setting->period_days);
+
+        if (($setting->period_unit ?: 'days') !== 'months') {
+            return $date->addDays($count);
+        }
+
+        $nextMonth = $date->addMonthsNoOverflow($count);
+        $anchorDay = min(
+            max(1, (int) ($setting->period_anchor_day ?: $date->day)),
+            $nextMonth->daysInMonth,
+        );
+
+        return $nextMonth->startOfMonth()->addDays($anchorDay - 1);
     }
 }

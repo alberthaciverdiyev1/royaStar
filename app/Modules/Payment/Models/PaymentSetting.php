@@ -13,7 +13,7 @@ class PaymentSetting extends Model
     use SerializesDates;
 
     protected $fillable = [
-        'user_id', 'is_active', 'period_days', 'amount',
+        'user_id', 'is_active', 'period_days', 'period_unit', 'period_anchor_day', 'amount',
         'first_payment_date', 'next_payment_date', 'last_payment_date',
         'created_by_id',
     ];
@@ -23,6 +23,7 @@ class PaymentSetting extends Model
         return [
             'is_active' => 'boolean',
             'period_days' => 'integer',
+            'period_anchor_day' => 'integer',
             'amount' => 'decimal:2',
             'first_payment_date' => 'date',
             'next_payment_date' => 'date',

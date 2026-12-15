@@ -39,12 +39,6 @@ const form = reactive({
   password: '',
   type: 'student' as 'student' | 'admin',
   is_approved: true,
-  paymentEnabled: false,
-  paymentActive: true,
-  periodDays: 30,
-  amount: 0,
-  firstPaymentDate: '',
-  nextPaymentDate: '',
 })
 
 function resetForm() {
@@ -55,12 +49,6 @@ function resetForm() {
   form.password = ''
   form.type = 'student'
   form.is_approved = true
-  form.paymentEnabled = false
-  form.paymentActive = true
-  form.periodDays = 30
-  form.amount = 0
-  form.firstPaymentDate = ''
-  form.nextPaymentDate = ''
   formErrors.value = {}
 }
 
@@ -71,34 +59,15 @@ function openCreateForm() {
 }
 
 async function openEditForm(user: User) {
-  let full = user
-  if (!full.payment) {
-    try {
-      const res = await usersApi.getDetails(user.id)
-      full = res.data.data
-    } catch {
-      showToast({ type: 'error', text: 'İstifadəçi məlumatları yüklənərkən xəta baş verdi' })
-      return
-    }
-  }
-
-  editingUser.value = full
+  editingUser.value = user
   formErrors.value = {}
-  form.name = full.name
-  form.surname = full.surname || ''
-  form.phone = full.phone
-  form.email = full.email
+  form.name = user.name
+  form.surname = user.surname || ''
+  form.phone = user.phone
+  form.email = user.email
   form.password = ''
-  form.type = full.type === 'admin' ? 'admin' : 'student'
-  form.is_approved = full.is_approved
-
-  const setting = full.payment?.setting || null
-  form.paymentEnabled = !!setting
-  form.paymentActive = setting?.is_active ?? true
-  form.periodDays = setting?.period_days ?? 30
-  form.amount = setting ? Number(setting.amount) : 0
-  form.firstPaymentDate = setting?.first_payment_date || ''
-  form.nextPaymentDate = setting?.next_payment_date || ''
+  form.type = user.type === 'admin' ? 'admin' : 'student'
+  form.is_approved = user.is_approved
 
   showFormModal.value = true
 }
@@ -128,16 +97,6 @@ async function submitForm() {
 
   if (form.password) {
     payload.password = form.password
-  }
-
-  if (form.paymentEnabled) {
-    payload.payment = {
-      is_active: form.paymentActive,
-      period_days: Number(form.periodDays),
-      amount: Number(form.amount),
-      first_payment_date: form.firstPaymentDate || null,
-      next_payment_date: form.nextPaymentDate || null,
-    }
   }
 
   savingForm.value = true
@@ -624,20 +583,14 @@ onMounted(fetchUsers)
             </div>
 
             <div v-if="!selectedUser.payment?.setting" class="px-4 py-5 text-center">
-              <p class="text-xs text-slate-500">Bu istifadəçi üçün ödəniş sistemi təyin edilməyib.</p>
-              <button
-                @click="openEditForm(selectedUser!); closeDetailsModal();"
-                class="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-              >
-                Ödəniş təyin et
-              </button>
+              <p class="text-xs text-slate-500">Bu istifadəçi üçün ödəniş sistemi təyin edilməyib. Əlavə etmək üçün Ödənişlər səhifəsindən istifadə edin.</p>
             </div>
 
             <div v-else class="space-y-3 px-4 py-3">
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <div>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Period</span>
-                  <p class="font-bold text-slate-800">Hər {{ selectedUser.payment.setting.period_days }} gün</p>
+                  <p class="font-bold text-slate-800">Hər {{ selectedUser.payment.setting.period_days }} {{ selectedUser.payment.setting.period_unit === 'months' ? 'ay' : 'gün' }}</p>
                 </div>
                 <div>
                   <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Məbləğ</span>
@@ -891,48 +844,6 @@ onMounted(fetchUsers)
             <input v-model="form.is_approved" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
             <span class="text-sm font-semibold text-slate-700">Hesab təsdiqlənib</span>
           </label>
-
-          <!-- Payment settings -->
-          <div class="rounded-xl border border-indigo-100 bg-indigo-50/40">
-            <label class="flex items-center justify-between gap-4 px-4 py-3">
-              <span>
-                <span class="block text-sm font-bold text-slate-800">Ödəniş sistemi</span>
-                <span class="block text-xs text-slate-500">Bu istifadəçi üçün ödəniş nəzarətini aktivləşdir</span>
-              </span>
-              <input v-model="form.paymentEnabled" type="checkbox" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-            </label>
-
-            <div v-if="form.paymentEnabled" class="grid grid-cols-1 gap-4 border-t border-indigo-100 px-4 py-4 sm:grid-cols-2">
-              <label class="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 sm:col-span-2">
-                <span class="text-sm font-semibold text-slate-700">Aktivdir</span>
-                <input v-model="form.paymentActive" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-              </label>
-
-              <div>
-                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">Ödəniş periodu (gün)</label>
-                <input v-model.number="form.periodDays" type="number" min="1" max="366" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium focus:border-indigo-500 focus:outline-none" />
-                <p v-if="formError('payment.period_days')" class="mt-1 text-xs font-medium text-red-600">{{ formError('payment.period_days') }}</p>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">Məbləğ (AZN)</label>
-                <input v-model.number="form.amount" type="number" step="0.01" min="0.01" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium focus:border-indigo-500 focus:outline-none" />
-                <p v-if="formError('payment.amount')" class="mt-1 text-xs font-medium text-red-600">{{ formError('payment.amount') }}</p>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">İlk ödəniş tarixi</label>
-                <input v-model="form.firstPaymentDate" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium focus:border-indigo-500 focus:outline-none" />
-                <p v-if="formError('payment.first_payment_date')" class="mt-1 text-xs font-medium text-red-600">{{ formError('payment.first_payment_date') }}</p>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">Növbəti ödəniş tarixi</label>
-                <input v-model="form.nextPaymentDate" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium focus:border-indigo-500 focus:outline-none" />
-                <p v-if="formError('payment.next_payment_date')" class="mt-1 text-xs font-medium text-red-600">{{ formError('payment.next_payment_date') }}</p>
-              </div>
-            </div>
-          </div>
 
           <div class="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
             <button

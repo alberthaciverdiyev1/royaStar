@@ -20,7 +20,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AdminPaymentController extends Controller
 {
@@ -176,6 +175,35 @@ class AdminPaymentController extends Controller
                 'total_paid' => $this->payments->money($setting->total_paid ?? 0),
             ];
         });
+    }
+
+    /** Students who can be assigned a payment schedule from the payments page. */
+    public function unconfiguredUsers(Request $request): JsonResponse
+    {
+        $perPage = min(max($request->integer('per_page', 20), 1), 100);
+        $search = trim((string) $request->query('search'));
+
+        $query = User::query()
+            ->where('type', 'student')
+            ->whereDoesntHave('paymentSetting')
+            ->when($search !== '', function (Builder $query) use ($search) {
+                $query->where(function (Builder $sub) use ($search) {
+                    $sub->whereLike('name', "%{$search}%")
+                        ->orWhereLike('surname', "%{$search}%")
+                        ->orWhereLike('email', "%{$search}%")
+                        ->orWhereLike('phone', "%{$search}%");
+                });
+            })
+            ->orderBy('name')
+            ->orderBy('surname');
+
+        return apiPaginated($query->paginate($perPage)->withQueryString(), transform: fn (User $user) => [
+            'id' => $user->id,
+            'name' => $user->name,
+            'surname' => $user->surname,
+            'email' => $user->email,
+            'phone' => $user->phone,
+        ]);
     }
 
     public function show(User $user): JsonResponse

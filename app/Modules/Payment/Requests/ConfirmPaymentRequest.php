@@ -2,6 +2,8 @@
 
 namespace App\Modules\Payment\Requests;
 
+use App\Modules\Payment\Services\PaymentStatusService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ConfirmPaymentRequest extends FormRequest
@@ -18,7 +20,21 @@ class ConfirmPaymentRequest extends FormRequest
     {
         return [
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999.99'],
-            'paid_at' => ['required', 'date', 'before_or_equal:today'],
+            'paid_at' => [
+                'required',
+                'date',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    try {
+                        $date = CarbonImmutable::parse($value, PaymentStatusService::TIMEZONE)->startOfDay();
+                    } catch (\Throwable) {
+                        return; // The built-in date rule reports malformed values.
+                    }
+
+                    if ($date->greaterThan(app(PaymentStatusService::class)->today())) {
+                        $fail('Ödəniş tarixi gələcək tarix ola bilməz.');
+                    }
+                },
+            ],
             'method' => ['nullable', 'in:cash'],
             'note' => ['nullable', 'string', 'max:1000'],
             'idempotency_key' => ['required', 'string', 'max:64'],

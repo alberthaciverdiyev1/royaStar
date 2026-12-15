@@ -15,13 +15,13 @@ return new class extends Migration
 
         // Backfill existing rows preserving their original insertion order per quiz.
         DB::statement(<<<'SQL'
-            UPDATE quiz_questions q
-            SET "order" = ranked.rn
-            FROM (
-                SELECT id, ROW_NUMBER() OVER (PARTITION BY quiz_id ORDER BY id) AS rn
-                FROM quiz_questions
-            ) ranked
-            WHERE q.id = ranked.id
+            UPDATE quiz_questions
+            SET "order" = (
+                SELECT COUNT(*)
+                FROM quiz_questions AS earlier
+                WHERE earlier.quiz_id = quiz_questions.quiz_id
+                  AND earlier.id <= quiz_questions.id
+            )
         SQL);
     }
 

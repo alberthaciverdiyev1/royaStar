@@ -31,11 +31,13 @@ class PaymentReminderService
     {
         $settings = NotificationSetting::current();
 
-        $result = ['sent' => 0, 'skipped' => 0, 'failed' => 0, 'retried' => $this->retryFailed()];
+        $result = ['sent' => 0, 'skipped' => 0, 'failed' => 0, 'retried' => 0];
 
         if (! $settings->payment_notifications_enabled) {
             return $result;
         }
+
+        $result['retried'] = $this->retryFailed();
 
         PaymentSetting::query()
             ->where('is_active', true)

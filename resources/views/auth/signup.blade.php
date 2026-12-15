@@ -27,7 +27,8 @@
             </div>
             <div class="space-y-1">
                 <label class="signup-label">{{ text('signup.phone') }}</label>
-                <input name="phone" type="tel" value="{{ old('phone') }}" class="signup-input" placeholder="+994" />
+                <input name="phone" type="tel" required maxlength="20" value="{{ old('phone') }}" class="signup-input" placeholder="+994" />
+                @error('phone') <span class="text-[rgb(var(--error))] text-3xs font-black uppercase tracking-widest">{{ $message }}</span> @enderror
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div class="space-y-1">

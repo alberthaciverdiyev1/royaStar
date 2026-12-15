@@ -43,6 +43,7 @@ class PaymentStatusService
             'due_date' => null,
             'last_payment_date' => null,
             'period_days' => null,
+            'period_unit' => 'days',
             'amount' => '0.00',
             'total_debt' => '0.00',
         ];
@@ -60,6 +61,7 @@ class PaymentStatusService
         $base['has_setting'] = true;
         $base['is_active'] = (bool) $setting->is_active;
         $base['period_days'] = (int) $setting->period_days;
+        $base['period_unit'] = $setting->period_unit ?: 'days';
         $base['amount'] = $this->money($setting->amount);
         $base['last_payment_date'] = $setting->last_payment_date?->toDateString();
 
@@ -74,7 +76,7 @@ class PaymentStatusService
         }
 
         $today = $this->today();
-        $due = CarbonImmutable::parse($setting->next_payment_date)->startOfDay();
+        $due = CarbonImmutable::parse($setting->next_payment_date->toDateString(), self::TIMEZONE)->startOfDay();
         $daysLeft = $this->signedDaysBetween($today, $due);
 
         $base['due_date'] = $due->toDateString();
@@ -90,9 +92,22 @@ class PaymentStatusService
             $state = 'overdue';
         }
 
-        $overduePeriods = $daysLeft < 0
-            ? intdiv(abs($daysLeft), max(1, (int) $setting->period_days)) + 1
-            : 0;
+        $overduePeriods = 0;
+        if ($daysLeft < 0) {
+            if (($setting->period_unit ?: 'days') === 'months') {
+                $cursor = $due;
+                $anchorDay = max(1, (int) ($setting->period_anchor_day ?: $due->day));
+
+                while ($cursor->lessThanOrEqualTo($today)) {
+                    $overduePeriods++;
+                    $cursor = $cursor->addMonthsNoOverflow(max(1, (int) $setting->period_days));
+                    $anchor = min($anchorDay, $cursor->daysInMonth);
+                    $cursor = $cursor->startOfMonth()->addDays($anchor - 1);
+                }
+            } else {
+                $overduePeriods = intdiv(abs($daysLeft), max(1, (int) $setting->period_days)) + 1;
+            }
+        }
 
         $base['state'] = $state;
         $base['restricted'] = $daysLeft <= 0;

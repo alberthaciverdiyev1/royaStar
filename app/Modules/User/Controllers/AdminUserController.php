@@ -58,16 +58,12 @@ class AdminUserController extends Controller
     }
 
     /**
-     * Create a user (and a student profile for students) together with the
-     * optional payment configuration from the same admin form.
+     * Create a user (and a student profile for students).
      */
     public function store(StoreAdminUserRequest $request)
     {
         $data = $request->validated();
-        $payment = $data['payment'] ?? null;
-        unset($data['payment']);
-
-        $user = DB::transaction(function () use ($data, $payment, $request) {
+        $user = DB::transaction(function () use ($data) {
             $user = User::create([
                 'name' => $data['name'],
                 'surname' => $data['surname'] ?? null,
@@ -85,10 +81,6 @@ class AdminUserController extends Controller
                 Student::firstOrCreate(['user_id' => $user->id]);
             }
 
-            if ($payment) {
-                app(PaymentService::class)->saveSettings($user, $payment, $request->user());
-            }
-
             return $user;
         });
 
@@ -104,10 +96,7 @@ class AdminUserController extends Controller
     public function update(UpdateAdminUserRequest $request, User $user)
     {
         $data = $request->validated();
-        $payment = $data['payment'] ?? null;
-        unset($data['payment']);
-
-        DB::transaction(function () use ($user, $data, $payment, $request) {
+        DB::transaction(function () use ($user, $data) {
             $attributes = [
                 'name' => $data['name'],
                 'surname' => $data['surname'] ?? null,
@@ -130,9 +119,6 @@ class AdminUserController extends Controller
                 Student::firstOrCreate(['user_id' => $user->id]);
             }
 
-            if ($payment) {
-                app(PaymentService::class)->saveSettings($user, $payment, $request->user());
-            }
         });
 
         $user->load(['student.grade', 'student.city', 'paymentSetting']);

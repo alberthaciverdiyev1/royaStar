@@ -28,6 +28,7 @@ export interface UserPaymentSetting {
   user_id: number;
   is_active: boolean;
   period_days: number;
+  period_unit: 'days' | 'months';
   amount: string;
   first_payment_date: string | null;
   next_payment_date: string | null;
@@ -83,13 +84,6 @@ export interface UserPayload {
   password?: string;
   type: 'student' | 'admin';
   is_approved?: boolean;
-  payment?: {
-    is_active: boolean;
-    period_days: number;
-    amount: number;
-    first_payment_date?: string | null;
-    next_payment_date?: string | null;
-  } | null;
 }
 
 export const usersApi = {

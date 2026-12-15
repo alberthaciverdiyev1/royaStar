@@ -21,8 +21,6 @@
         data-restricted="{{ $paymentRestricted ? '1' : '0' }}"
         data-due-date="{{ $paymentStatus['due_date'] }}"
         data-check-url="{{ route('payment.status') }}"
-        data-storage-key="rs-payment-warning-{{ $paymentStatus['due_date'] }}"
-        data-today="{{ now(\App\Modules\Payment\Services\PaymentStatusService::TIMEZONE)->toDateString() }}"
         @unless ($paymentRestricted) hidden @endunless
     >
         <div class="rs-pay__backdrop" @unless ($paymentRestricted) data-payment-close @endunless></div>

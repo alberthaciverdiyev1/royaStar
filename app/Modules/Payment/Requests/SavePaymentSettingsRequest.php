@@ -19,6 +19,7 @@ class SavePaymentSettingsRequest extends FormRequest
         return [
             'is_active' => ['required', 'boolean'],
             'period_days' => ['required', 'integer', 'min:1', 'max:366'],
+            'period_unit' => ['nullable', 'in:days,months'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999.99'],
             'first_payment_date' => ['nullable', 'date'],
             'next_payment_date' => ['nullable', 'date'],

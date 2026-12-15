@@ -224,6 +224,75 @@ it('requires the collected amount to cover at least one period', function () {
     expect(Payment::query()->count())->toBe(0);
 });
 
+it('rejects payment amounts that exceed all recorded period debt', function () {
+    $user = paymentStudent();
+    paymentSettingFor($user, ['next_payment_date' => '2026-06-10']);
+    $admin = paymentAdmin();
+
+    $this->actingAs($admin)->postJson("/api/admin/payments/{$user->id}/confirm", [
+        'amount' => 150,
+        'paid_at' => '2026-06-10',
+        'idempotency_key' => 'overpayment-unallocated',
+    ])->assertStatus(422)->assertJsonValidationErrors('amount');
+
+    expect(Payment::query()->count())->toBe(0)
+        ->and(PaymentPeriod::query()->where('status', PaymentPeriod::STATUS_PENDING)->count())->toBe(0);
+});
+
+it('validates payment dates against the Baku business day rather than UTC', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-09 22:30:00', 'UTC'));
+    $user = paymentStudent();
+    paymentSettingFor($user, ['next_payment_date' => '2026-06-10']);
+    $admin = paymentAdmin();
+
+    $this->actingAs($admin)->postJson("/api/admin/payments/{$user->id}/confirm", [
+        'amount' => 100,
+        'paid_at' => '2026-06-10',
+        'idempotency_key' => 'baku-day-boundary',
+    ])->assertCreated();
+});
+
+it('materialises every overdue period beyond the former one-year cap', function () {
+    $user = paymentStudent();
+    $setting = paymentSettingFor($user, [
+        'period_days' => 1,
+        'next_payment_date' => '2025-01-01',
+    ]);
+
+    app(PaymentService::class)->syncPeriods($setting);
+
+    expect($setting->periods()->where('status', PaymentPeriod::STATUS_PENDING)->count())->toBe(526);
+});
+
+it('keeps monthly billing anchored across short months', function () {
+    paymentNow('2026-01-31');
+    $user = paymentStudent();
+    $setting = paymentSettingFor($user, [
+        'period_days' => 1,
+        'period_unit' => 'months',
+        'period_anchor_day' => 31,
+        'first_payment_date' => '2026-01-31',
+        'next_payment_date' => '2026-01-31',
+    ]);
+    $admin = paymentAdmin();
+
+    app(PaymentService::class)->confirm($user, [
+        'amount' => 100,
+        'paid_at' => '2026-01-31',
+        'idempotency_key' => 'monthly-jan',
+    ], $admin);
+    expect($setting->refresh()->next_payment_date->toDateString())->toBe('2026-02-28');
+
+    paymentNow('2026-02-28');
+    app(PaymentService::class)->confirm($user, [
+        'amount' => 100,
+        'paid_at' => '2026-02-28',
+        'idempotency_key' => 'monthly-feb',
+    ], $admin);
+
+    expect($setting->refresh()->next_payment_date->toDateString())->toBe('2026-03-31');
+});
+
 it('does not let admins confirm payments for users without an active setting', function () {
     $user = paymentStudent();
     paymentSettingFor($user, ['is_active' => false]);
@@ -271,7 +340,7 @@ it('cancels a payment, reopens the debt and keeps an audit trail', function () {
 
 // ─── Admin settings ─────────────────────────────────────────────
 
-it('creates and updates a user with payment settings from the admin user endpoints', function () {
+it('creates users without payment settings and configures them from the payments endpoint', function () {
     $admin = paymentAdmin();
 
     $response = $this->actingAs($admin)->postJson('/api/admin/users', [
@@ -282,21 +351,30 @@ it('creates and updates a user with payment settings from the admin user endpoin
         'password' => 'secret123',
         'type' => 'student',
         'is_approved' => true,
-        'payment' => [
-            'is_active' => true,
-            'period_days' => 15,
-            'amount' => 75.50,
-            'first_payment_date' => '2026-06-10',
-            'next_payment_date' => '2026-06-10',
-        ],
     ]);
 
     $response->assertCreated();
 
     $user = User::query()->where('email', 'yeni@example.com')->firstOrFail();
+    expect(PaymentSetting::query()->where('user_id', $user->id)->exists())->toBeFalse();
+
+    $this->actingAs($admin)->getJson('/api/admin/payments/unconfigured-users')
+        ->assertOk()
+        ->assertJsonFragment(['id' => $user->id, 'email' => 'yeni@example.com']);
+
+    $this->actingAs($admin)->putJson("/api/admin/payments/{$user->id}/settings", [
+        'is_active' => true,
+        'period_days' => 15,
+        'period_unit' => 'months',
+        'amount' => 75.50,
+        'first_payment_date' => '2026-06-10',
+        'next_payment_date' => '2026-06-10',
+    ])->assertOk();
+
     $setting = PaymentSetting::query()->where('user_id', $user->id)->firstOrFail();
 
     expect((int) $setting->period_days)->toBe(15)
+        ->and($setting->period_unit)->toBe('months')
         ->and($setting->amount)->toBe('75.50');
 
     $this->actingAs($admin)->putJson("/api/admin/payments/{$user->id}/settings", [
@@ -308,7 +386,33 @@ it('creates and updates a user with payment settings from the admin user endpoin
     ])->assertOk();
 
     expect($setting->refresh()->amount)->toBe('90.00')
-        ->and((int) $setting->period_days)->toBe(20);
+        ->and((int) $setting->period_days)->toBe(20)
+        ->and($setting->period_unit)->toBe('days');
+});
+
+it('rebuilds unpaid periods when an admin changes the payment schedule', function () {
+    $user = paymentStudent();
+    $setting = paymentSettingFor($user, ['next_payment_date' => '2026-05-01']);
+    app(PaymentService::class)->syncPeriods($setting);
+
+    $paidPeriod = $setting->periods()->whereDate('due_date', '2026-05-01')->firstOrFail();
+    $paidPeriod->update([
+        'status' => PaymentPeriod::STATUS_PAID,
+        'paid_at' => now(),
+    ]);
+
+    app(PaymentService::class)->saveSettings($user, [
+        'is_active' => true,
+        'period_days' => 30,
+        'amount' => 100,
+        'first_payment_date' => '2026-05-01',
+        'next_payment_date' => '2026-06-20',
+    ]);
+
+    $pending = $setting->periods()->where('status', PaymentPeriod::STATUS_PENDING)->get();
+    expect($pending)->toHaveCount(1)
+        ->and($pending->first()->due_date->toDateString())->toBe('2026-06-20')
+        ->and($paidPeriod->refresh()->status)->toBe(PaymentPeriod::STATUS_PAID);
 });
 
 it('reports payment statistics for the admin page', function () {
@@ -377,6 +481,28 @@ it('respects the reminder toggles and the global switch', function () {
     NotificationSetting::current()->update(['payment_notifications_enabled' => true]);
     $this->artisan('payments:send-reminders')->assertSuccessful();
     expect(PaymentNotificationLog::query()->count())->toBe(1);
+});
+
+it('does not retry failed reminders when the global switch is off', function () {
+    $user = paymentStudent();
+    $setting = paymentSettingFor($user, ['next_payment_date' => '2026-06-15']);
+    $period = app(PaymentService::class)->userDetail($user)['periods'][0];
+    $periodModel = PaymentPeriod::query()->findOrFail($period['id']);
+
+    PaymentNotificationLog::query()->forceCreate([
+        'user_id' => $user->id,
+        'payment_period_id' => $periodModel->id,
+        'type' => PaymentNotificationLog::TYPE_5_DAYS,
+        'title' => 'Retry',
+        'body' => 'Retry',
+        'status' => PaymentNotificationLog::STATUS_FAILED,
+        'attempts' => 1,
+    ]);
+    NotificationSetting::current()->update(['payment_notifications_enabled' => false]);
+
+    $this->artisan('payments:send-reminders')->assertSuccessful();
+
+    expect(PaymentNotificationLog::query()->firstOrFail()->attempts)->toBe(1);
 });
 
 it('does not remind a user who already paid for the period', function () {

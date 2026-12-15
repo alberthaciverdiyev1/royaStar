@@ -12,6 +12,7 @@ export interface PaymentStatus {
   due_date: string | null;
   last_payment_date: string | null;
   period_days: number | null;
+  period_unit: 'days' | 'months';
   amount: string;
   total_debt: string;
 }
@@ -21,6 +22,7 @@ export interface PaymentSetting {
   user_id: number;
   is_active: boolean;
   period_days: number;
+  period_unit: 'days' | 'months';
   amount: string;
   first_payment_date: string | null;
   next_payment_date: string | null;
@@ -125,9 +127,18 @@ export interface PaymentNotificationSettings {
 export interface PaymentSettingInput {
   is_active: boolean;
   period_days: number;
+  period_unit?: 'days' | 'months';
   amount: number;
   first_payment_date?: string | null;
   next_payment_date?: string | null;
+}
+
+export interface PaymentUnconfiguredUser {
+  id: number;
+  name: string;
+  surname: string | null;
+  email: string;
+  phone: string;
 }
 
 export const paymentsApi = {
@@ -144,6 +155,9 @@ export const paymentsApi = {
     sort?: string;
     direction?: string;
   }) => api.get<PaginatedResponse<PaymentUserRow>>('/admin/payments', { params }),
+
+  unconfiguredUsers: (params?: { search?: string; per_page?: number }) =>
+    api.get<PaginatedResponse<PaymentUnconfiguredUser>>('/admin/payments/unconfigured-users', { params }),
 
   userDetail: (userId: number) =>
     api.get<ApiResponse<PaymentUserDetail>>(`/admin/payments/${userId}`).then((r) => r.data),

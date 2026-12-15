@@ -25,12 +25,6 @@ class StoreAdminUserRequest extends FormRequest
             'type' => ['required', 'in:student,admin'],
             'is_approved' => ['sometimes', 'boolean'],
 
-            'payment' => ['nullable', 'array'],
-            'payment.is_active' => ['required_with:payment', 'boolean'],
-            'payment.period_days' => ['required_with:payment', 'integer', 'min:1', 'max:366'],
-            'payment.amount' => ['required_with:payment', 'numeric', 'min:0.01', 'max:999999999.99'],
-            'payment.first_payment_date' => ['nullable', 'date'],
-            'payment.next_payment_date' => ['nullable', 'date'],
         ];
     }
 
@@ -43,8 +37,6 @@ class StoreAdminUserRequest extends FormRequest
             'phone.unique' => 'Bu telefon nömrəsi artıq qeydiyyatdadır.',
             'email.unique' => 'Bu e-poçt ünvanı artıq qeydiyyatdadır.',
             'password.min' => 'Şifrə ən azı 6 simvol olmalıdır.',
-            'payment.period_days.required_with' => 'Ödəniş üçün gün sayı mütləqdir.',
-            'payment.amount.required_with' => 'Ödəniş məbləği mütləqdir.',
         ];
     }
 }

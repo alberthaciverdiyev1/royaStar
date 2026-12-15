@@ -7,22 +7,6 @@
         return document.querySelector('[data-payment-root]');
     }
 
-    function storageGet(key) {
-        try {
-            return window.localStorage.getItem(key);
-        } catch (e) {
-            return null;
-        }
-    }
-
-    function storageSet(key, value) {
-        try {
-            window.localStorage.setItem(key, value);
-        } catch (e) {
-            // Private mode / storage disabled — the warning can show again.
-        }
-    }
-
     function lockBody(locked) {
         document.body.classList.toggle('rs-pay-locked', locked);
     }
@@ -46,18 +30,12 @@
 
     function closeWarning(el) {
         if (isRestricted(el)) return;
-
-        var key = el.getAttribute('data-storage-key');
-        var today = el.getAttribute('data-today');
-
-        if (key && today) storageSet(key, today);
-
         hide(el);
     }
 
     /**
-     * The warning is dismissible and shown at most once per day; the blocking
-     * modal is always shown and cannot be dismissed by the user.
+     * The warning is dismissible for the current page view and appears again
+     * after a refresh; the blocking modal cannot be dismissed by the user.
      */
     function init() {
         var el = root();
@@ -66,10 +44,7 @@
         if (isRestricted(el)) {
             show(el);
         } else {
-            var key = el.getAttribute('data-storage-key');
-            var today = el.getAttribute('data-today');
-
-            if (!key || storageGet(key) !== today) show(el);
+            show(el);
         }
 
         if (bound) return;

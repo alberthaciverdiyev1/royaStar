@@ -11,6 +11,7 @@ Route::prefix('admin')->middleware('admin')->group(function () {
     Route::put('payments/notification-settings', [AdminPaymentController::class, 'updateNotificationSettings']);
     Route::post('payments/notifications/send', [AdminPaymentController::class, 'sendNotification']);
 
+    Route::get('payments/unconfigured-users', [AdminPaymentController::class, 'unconfiguredUsers']);
     Route::get('payments', [AdminPaymentController::class, 'index']);
     Route::get('payments/{user}', [AdminPaymentController::class, 'show'])->whereNumber('user');
     Route::post('payments/{user}/confirm', [AdminPaymentController::class, 'confirm'])->whereNumber('user');

@@ -5,8 +5,10 @@ import {
   type PaymentNotificationLog,
   type PaymentNotificationSettings,
   type PaymentRecord,
+  type PaymentSettingInput,
   type PaymentStats,
   type PaymentStatus,
+  type PaymentUnconfiguredUser,
   type PaymentUserDetail,
   type PaymentUserRow,
 } from '../../api/payments'
@@ -96,6 +98,24 @@ const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref<PaymentUserDetail | null>(null)
 const remindSending = ref<number | null>(null)
+
+// Assign or edit a user's payment schedule from this page.
+const configureOpen = ref(false)
+const configureMode = ref<'create' | 'edit'>('create')
+const configureSearch = ref('')
+const configureUsers = ref<PaymentUnconfiguredUser[]>([])
+const configureUsersLoading = ref(false)
+const configureSaving = ref(false)
+const configureSelectedUser = ref<PaymentUnconfiguredUser | null>(null)
+const returnToDetailUserId = ref<number | null>(null)
+const configureForm = reactive({
+  is_active: true,
+  period_days: 30,
+  period_unit: 'days' as 'days' | 'months',
+  amount: '',
+  first_payment_date: '',
+  next_payment_date: '',
+})
 
 const statusOptions = [
   { value: 'all', label: 'Bütün statuslar' },
@@ -344,6 +364,96 @@ function resetUserFilters() {
   fetchUsers()
 }
 
+/* ---------------- Payment schedule assignment ---------------- */
+
+async function fetchUnconfiguredUsers() {
+  configureUsersLoading.value = true
+  try {
+    const response = await paymentsApi.unconfiguredUsers({
+      search: configureSearch.value || undefined,
+      per_page: 30,
+    })
+    configureUsers.value = response.data.data
+  } catch {
+    showToast({ type: 'error', text: 'Ödəniş təyin edilməmiş istifadəçilər yüklənə bilmədi' })
+  } finally {
+    configureUsersLoading.value = false
+  }
+}
+
+function openConfigureForNewUser() {
+  configureMode.value = 'create'
+  configureSelectedUser.value = null
+  configureSearch.value = ''
+  configureUsers.value = []
+  returnToDetailUserId.value = null
+  configureForm.is_active = true
+  configureForm.period_days = 30
+  configureForm.period_unit = 'days'
+  configureForm.amount = ''
+  configureForm.first_payment_date = todayString()
+  configureForm.next_payment_date = todayString()
+  configureOpen.value = true
+  fetchUnconfiguredUsers()
+}
+
+function openConfigureForDetail() {
+  if (!detail.value?.setting) return
+  const current = detail.value
+  configureMode.value = 'edit'
+  configureSelectedUser.value = current.user
+  configureSearch.value = ''
+  configureUsers.value = []
+  returnToDetailUserId.value = current.user.id
+  configureForm.is_active = current.setting.is_active
+  configureForm.period_days = current.setting.period_days
+  configureForm.period_unit = current.setting.period_unit || 'days'
+  configureForm.amount = current.setting.amount
+  configureForm.first_payment_date = current.setting.first_payment_date || ''
+  configureForm.next_payment_date = current.setting.next_payment_date || ''
+  detailOpen.value = false
+  configureOpen.value = true
+}
+
+let configureSearchTimer: ReturnType<typeof setTimeout>
+function onConfigureSearchInput() {
+  clearTimeout(configureSearchTimer)
+  configureSearchTimer = setTimeout(fetchUnconfiguredUsers, 300)
+}
+
+async function savePaymentSchedule() {
+  if (!configureSelectedUser.value) {
+    showToast({ type: 'error', text: 'Əvvəlcə istifadəçi seçin' })
+    return
+  }
+
+  const payload: PaymentSettingInput = {
+    is_active: configureForm.is_active,
+    period_days: Number(configureForm.period_days),
+    period_unit: configureForm.period_unit,
+    amount: Number(configureForm.amount),
+    first_payment_date: configureForm.first_payment_date || null,
+    next_payment_date: configureForm.next_payment_date || null,
+  }
+
+  configureSaving.value = true
+  try {
+    await paymentsApi.updateSetting(configureSelectedUser.value.id, payload)
+    const userId = returnToDetailUserId.value
+    configureOpen.value = false
+    showToast({
+      type: 'success',
+      text: configureMode.value === 'create' ? 'Ödəniş sistemi əlavə edildi' : 'Ödəniş ayarları yeniləndi',
+    })
+    await Promise.all([fetchStats(), fetchUsers()])
+    if (userId) openDetail(userId)
+  } catch (error) {
+    showToast({ type: 'error', text: apiMessage(error, 'Ödəniş ayarları yadda saxlanıla bilmədi') })
+  } finally {
+    configureSaving.value = false
+  }
+}
+
 /* ---------------- Confirm payment ---------------- */
 
 function openConfirm(row: PaymentUserRow) {
@@ -481,6 +591,14 @@ onMounted(() => {
           İstifadəçilərin ödəniş ayarları, tahsilatlar və avtomatik xatırlatmalar
         </p>
       </div>
+      <button
+        v-if="activeTab === 'users'"
+        @click="openConfigureForNewUser"
+        class="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
+      >
+        <span class="material-symbols-outlined text-lg">add</span>
+        Ödəniş əlavə et
+      </button>
     </div>
 
     <!-- Summary stats -->
@@ -643,7 +761,7 @@ onMounted(() => {
                   </div>
                 </div>
               </td>
-              <td class="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">{{ row.setting.period_days }} gün</td>
+              <td class="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">{{ row.setting.period_days }} {{ row.setting.period_unit === 'months' ? 'ay' : 'gün' }}</td>
               <td class="whitespace-nowrap px-4 py-3.5 text-sm font-semibold text-slate-800">{{ money(row.setting.amount) }} AZN</td>
               <td class="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">{{ formatDate(row.setting.last_payment_date) }}</td>
               <td class="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">{{ formatDate(row.setting.next_payment_date) }}</td>
@@ -916,6 +1034,105 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- Assign or edit a payment schedule -->
+    <Modal
+      :open="configureOpen"
+      :title="configureMode === 'create' ? 'İstifadəçiyə ödəniş əlavə et' : 'Ödəniş ayarlarını dəyiş'"
+      size="lg"
+      @close="configureOpen = false"
+    >
+      <div class="space-y-5">
+        <div v-if="configureMode === 'create' && !configureSelectedUser" class="space-y-3">
+          <label class="block text-sm font-semibold text-slate-700">Ödəniş təyin ediləcək istifadəçi</label>
+          <div class="relative">
+            <input
+              v-model="configureSearch"
+              @input="onConfigureSearchInput"
+              type="search"
+              placeholder="Ad, e-poçt və ya telefonla axtar..."
+              class="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+            <svg class="absolute left-3.5 top-3 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+
+          <div class="max-h-52 overflow-y-auto rounded-xl border border-slate-200">
+            <div v-if="configureUsersLoading" class="px-4 py-8 text-center text-sm text-slate-500">Yüklənir...</div>
+            <div v-else-if="configureUsers.length === 0" class="px-4 py-8 text-center text-sm text-slate-500">
+              Ödəniş təyin edilməmiş istifadəçi tapılmadı.
+            </div>
+            <button
+              v-for="person in configureUsers"
+              :key="person.id"
+              type="button"
+              @click="configureSelectedUser = person"
+              class="flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left last:border-0 hover:bg-indigo-50"
+            >
+              <span>
+                <span class="block text-sm font-semibold text-slate-800">{{ personName(person) }}</span>
+                <span class="block text-xs text-slate-500">{{ person.email }} · {{ person.phone }}</span>
+              </span>
+              <span class="text-xs font-bold text-indigo-600">Seç</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="configureSelectedUser" class="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+          <div>
+            <p class="text-sm font-bold text-slate-900">{{ personName(configureSelectedUser) }}</p>
+            <p class="text-xs text-slate-500">{{ configureSelectedUser.email }} · {{ configureSelectedUser.phone }}</p>
+          </div>
+          <button
+            v-if="configureMode === 'create'"
+            @click="configureSelectedUser = null"
+            class="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+          >
+            Dəyiş
+          </button>
+        </div>
+
+        <div v-if="configureSelectedUser" class="space-y-4">
+          <label class="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
+            <span class="text-sm font-semibold text-slate-700">Ödəniş sistemi aktivdir</span>
+            <input v-model="configureForm.is_active" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+          </label>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="mb-1.5 block text-sm font-semibold text-slate-700">Period</label>
+              <div class="flex gap-2">
+                <input v-model.number="configureForm.period_days" type="number" min="1" max="366" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+                <select v-model="configureForm.period_unit" class="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none">
+                  <option value="days">Gün</option>
+                  <option value="months">Ay</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-semibold text-slate-700">Məbləğ (AZN)</label>
+              <input v-model="configureForm.amount" type="number" min="0.01" step="0.01" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-semibold text-slate-700">İlk ödəniş tarixi</label>
+              <input v-model="configureForm.first_payment_date" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-semibold text-slate-700">Növbəti ödəniş tarixi</label>
+              <input v-model="configureForm.next_payment_date" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <button @click="configureOpen = false" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">Bağla</button>
+            <button @click="savePaymentSchedule" :disabled="configureSaving" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
+              {{ configureSaving ? 'Yadda saxlanılır...' : (configureMode === 'create' ? 'Ödəniş əlavə et' : 'Dəyişiklikləri saxla') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+
     <!-- Confirm payment modal -->
     <Modal :open="confirmOpen" title="Ödənişi təsdiqlə" size="md" @close="confirmOpen = false">
       <div v-if="confirmTarget" class="space-y-4">
@@ -999,6 +1216,13 @@ onMounted(() => {
               {{ statusMeta(detail.status.state).label }}
             </span>
             <button
+              v-if="detail.setting"
+              @click="openConfigureForDetail"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              Ayarları dəyiş
+            </button>
+            <button
               v-if="detail.setting?.is_active"
               @click="confirmFromDetail"
               class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
@@ -1023,7 +1247,7 @@ onMounted(() => {
           <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div class="rounded-xl border border-slate-200 px-3 py-2">
               <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Period</p>
-              <p class="mt-1 text-sm font-bold text-slate-900">Hər {{ detail.setting.period_days }} gün</p>
+              <p class="mt-1 text-sm font-bold text-slate-900">Hər {{ detail.setting.period_days }} {{ detail.setting.period_unit === 'months' ? 'ay' : 'gün' }}</p>
             </div>
             <div class="rounded-xl border border-slate-200 px-3 py-2">
               <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Məbləğ</p>
