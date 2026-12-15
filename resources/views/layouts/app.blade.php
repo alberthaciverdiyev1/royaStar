@@ -135,6 +135,7 @@
 </head>
 <body class="celestial-bg text-[rgb(var(--on-surface))] relative transition-colors duration-300">
 
+    @php $currentPath = request()->path(); @endphp
     @if (!($hideHeader ?? false))
     <header class="fixed top-0 w-full z-[100] bg-[rgb(var(--surface-container-lowest))/0.8] backdrop-blur-xl border-b border-[rgb(var(--surface-container-high))]">
         <div class="flex items-center justify-between px-4 md:px-10 py-3 w-full max-w-[1400px] mx-auto">
@@ -146,7 +147,6 @@
             </a>
 
             @php
-                $currentPath = request()->path();
                 $desktopActive = 'site-nav-item is-active';
                 $desktopInactive = 'site-nav-item';
             @endphp
@@ -223,40 +223,40 @@
         $mobileInactive = 'mobile-nav-item';
     @endphp
     <nav class="mobile-nav lg:hidden fixed bottom-0 left-0 w-full z-50 bg-[rgb(var(--surface-container-lowest))/0.95] backdrop-blur-xl rounded-t-2xl shadow-[0_-4px_20px_rgba(0,0,0,0.05)] px-2 pb-5 pt-2 flex justify-around items-center border-t border-[rgb(var(--surface-container-high))]">
-        <a href="{{ route('home') }}" class="no-underline">
+        <a href="{{ route('home') }}" class="no-underline" aria-label="{{ text('nav.home') }}" title="{{ text('nav.home') }}">
             <div class="{{ $currentPath === '/' ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">home</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.home') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.home') }}</span>
             </div>
         </a>
-        <a href="{{ route('topics') }}" class="no-underline">
-            <div class="{{ $currentPath === 'topics' ? $mobileActive : $mobileInactive }}">
+        <a href="{{ route('topics') }}" class="no-underline" aria-label="{{ text('nav.topics') }}" title="{{ text('nav.topics') }}">
+            <div class="{{ ($currentPath === 'topics' || str_starts_with($currentPath, 'topics/')) ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">rocket_launch</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.topics') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.topics') }}</span>
             </div>
         </a>
-        <a href="{{ route('exam') }}" class="no-underline">
-            <div class="{{ $currentPath === 'exam' ? $mobileActive : $mobileInactive }}">
+        <a href="{{ route('exam') }}" class="no-underline" aria-label="{{ text('nav.exam') }}" title="{{ text('nav.exam') }}">
+            <div class="{{ ($currentPath === 'exam' || str_starts_with($currentPath, 'exam/')) ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">quiz</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.exam') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.exam') }}</span>
             </div>
         </a>
-        <a href="{{ route('achievements') }}" class="no-underline">
+        <a href="{{ route('achievements') }}" class="no-underline" aria-label="{{ text('nav.badges') }}" title="{{ text('nav.badges') }}">
             <div class="{{ $currentPath === 'achievements' ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">military_tech</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.badges') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.badges') }}</span>
             </div>
         </a>
-        <a href="{{ route('accepted-students') }}" class="no-underline">
+        <a href="{{ route('accepted-students') }}" class="no-underline" aria-label="{{ text('nav.accepted') }}" title="{{ text('nav.accepted') }}">
             <div class="{{ $currentPath === 'accepted-students' ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">school</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.accepted') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.accepted') }}</span>
             </div>
         </a>
-        <a href="{{ route('profile') }}" class="no-underline">
+        <a href="{{ route('profile') }}" class="no-underline" aria-label="{{ text('nav.profile') }}" title="{{ text('nav.profile') }}">
             <div class="{{ $currentPath === 'profile' ? $mobileActive : $mobileInactive }}">
                 <span class="material-symbols-outlined !text-2xl">person</span>
-                <span class="text-3xs font-bold uppercase tracking-widest mt-0.5">{{ text('nav.profile') }}</span>
+                <span class="mobile-nav-label">{{ text('nav.profile') }}</span>
             </div>
         </a>
     </nav>

@@ -106,6 +106,7 @@ const configureSearch = ref('')
 const configureUsers = ref<PaymentUnconfiguredUser[]>([])
 const configureUsersLoading = ref(false)
 const configureSaving = ref(false)
+const periodNormalizedFromLegacy = ref(false)
 const configureSelectedUser = ref<PaymentUnconfiguredUser | null>(null)
 const returnToDetailUserId = ref<number | null>(null)
 const configureForm = reactive({
@@ -383,6 +384,7 @@ async function fetchUnconfiguredUsers() {
 
 function openConfigureForNewUser() {
   configureMode.value = 'create'
+  periodNormalizedFromLegacy.value = false
   configureSelectedUser.value = null
   configureSearch.value = ''
   configureUsers.value = []
@@ -401,18 +403,27 @@ function openConfigureForDetail() {
   if (!detail.value?.setting) return
   const current = detail.value
   configureMode.value = 'edit'
+  periodNormalizedFromLegacy.value = current.setting.period_unit === 'months' && current.setting.period_days === 30
   configureSelectedUser.value = current.user
   configureSearch.value = ''
   configureUsers.value = []
   returnToDetailUserId.value = current.user.id
   configureForm.is_active = current.setting.is_active
-  configureForm.period_days = current.setting.period_days
+  configureForm.period_days = periodNormalizedFromLegacy.value ? 1 : current.setting.period_days
   configureForm.period_unit = current.setting.period_unit || 'days'
   configureForm.amount = current.setting.amount
   configureForm.first_payment_date = current.setting.first_payment_date || ''
   configureForm.next_payment_date = current.setting.next_payment_date || ''
   detailOpen.value = false
   configureOpen.value = true
+}
+
+function normalizePeriodUnit() {
+  // The old 30-day default must not turn into a 30-month schedule when the
+  // admin switches the unit to calendar months.
+  if (configureForm.period_unit === 'months' && configureForm.period_days === 30) {
+    configureForm.period_days = 1
+  }
 }
 
 let configureSearchTimer: ReturnType<typeof setTimeout>
@@ -1100,14 +1111,15 @@ onMounted(() => {
 
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label class="mb-1.5 block text-sm font-semibold text-slate-700">Period</label>
+              <label class="mb-1.5 block text-sm font-semibold text-slate-700">Ödəniş intervalı</label>
               <div class="flex gap-2">
                 <input v-model.number="configureForm.period_days" type="number" min="1" max="366" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
-                <select v-model="configureForm.period_unit" class="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none">
+                <select v-model="configureForm.period_unit" @change="normalizePeriodUnit" class="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none">
                   <option value="days">Gün</option>
                   <option value="months">Ay</option>
                 </select>
               </div>
+              <p class="mt-1.5 text-xs text-slate-500">Ay seçildikdə 30 günlük interval avtomatik 1 aya çevrilir.</p>
             </div>
             <div>
               <label class="mb-1.5 block text-sm font-semibold text-slate-700">Məbləğ (AZN)</label>
@@ -1121,6 +1133,10 @@ onMounted(() => {
               <label class="mb-1.5 block text-sm font-semibold text-slate-700">Növbəti ödəniş tarixi</label>
               <input v-model="configureForm.next_payment_date" type="date" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
             </div>
+          </div>
+
+          <div v-if="periodNormalizedFromLegacy" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Əvvəlki 30 aylıq interval 1 aya düzəldildi. Yeni aylıq ödəniş tarixlərini tətbiq etmək üçün dəyişiklikləri yadda saxlayın.
           </div>
 
           <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
