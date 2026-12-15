@@ -415,6 +415,27 @@ it('rebuilds unpaid periods when an admin changes the payment schedule', functio
         ->and($paidPeriod->refresh()->status)->toBe(PaymentPeriod::STATUS_PAID);
 });
 
+it('returns the updated status to a student after an admin moves an overdue date forward', function () {
+    $user = paymentStudent();
+    paymentSettingFor($user, ['next_payment_date' => '2026-05-01']);
+    $admin = paymentAdmin();
+
+    $this->actingAs($admin)->putJson("/api/admin/payments/{$user->id}/settings", [
+        'is_active' => true,
+        'period_days' => 30,
+        'period_unit' => 'days',
+        'amount' => 100,
+        'first_payment_date' => '2026-06-20',
+        'next_payment_date' => '2026-06-20',
+    ])->assertOk();
+
+    $this->actingAs($user)->getJson('/payment/status')
+        ->assertOk()
+        ->assertJsonPath('data.state', 'ok')
+        ->assertJsonPath('data.restricted', false)
+        ->assertJsonPath('data.due_date', '2026-06-20');
+});
+
 it('reports payment statistics for the admin page', function () {
     $user = paymentStudent();
     paymentSettingFor($user, ['next_payment_date' => '2026-05-01']);

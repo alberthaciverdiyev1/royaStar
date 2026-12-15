@@ -44,7 +44,7 @@
                     </div>
                     <div class="rs-pay__fact">
                         <dt>Ödəniş tarixi</dt>
-                        <dd>{{ $dueDate }}</dd>
+                        <dd data-payment-due-date>{{ $dueDate }}</dd>
                     </div>
                     <div class="rs-pay__fact">
                         <dt>Gecikmə gün sayı</dt>
@@ -88,7 +88,7 @@
                 <h2 id="rs-pay-title" class="rs-pay__title">Ödəniş tarixi yaxınlaşır</h2>
                 <p class="rs-pay__desc">
                     Növbəti ödəniş tarixinizə
-                    <strong>{{ (int) $paymentStatus['days_left'] }} gün</strong> qalıb.
+                    <strong data-payment-days-left>{{ (int) $paymentStatus['days_left'] }} gün</strong> qalıb.
                     Xidmətlərdən fasiləsiz istifadə etmək üçün ödənişinizi vaxtında həyata keçirin.
                 </p>
 
@@ -99,7 +99,7 @@
                     </div>
                     <div class="rs-pay__fact">
                         <dt>Ödəniş tarixi</dt>
-                        <dd>{{ $dueDate }}</dd>
+                        <dd data-payment-due-date>{{ $dueDate }}</dd>
                     </div>
                     <div class="rs-pay__fact">
                         <dt>Qalan gün sayı</dt>
